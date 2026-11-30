@@ -18,7 +18,7 @@ axum = "0.8"
 base64 = "0.22"
 cedar-policy = "4.15"
 chrono = { version = "0.4", features = ["serde"] }
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", features = ["derive", "env"] }
 figment = { version = "0.10", features = ["toml", "json", "env"] }
 futures = "0.3"
 nkeys = "0.4"
