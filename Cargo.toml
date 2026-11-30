@@ -1,0 +1,45 @@
+[workspace]
+resolver = "3"
+members = ["iam", "server", "cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "Apache-2.0"
+description = "Identity and access for the AiOverload platform: principals, PASETO v4 tokens, argon2id API keys, Cedar policies generated from route contracts, the HTTP guard, scoped NATS credentials and the audit trail."
+
+[workspace.dependencies]
+aioverload-iam = { version = "0.1.0", path = "iam" }
+aioverload-shared = { version = "0.1.0", path = "../aioverload-shared" }
+aioverload-events = { version = "0.1.0", path = "../aioverload-events" }
+argon2 = "0.5"
+axum = "0.8"
+base64 = "0.22"
+cedar-policy = "4"
+chrono = { version = "0.4", features = ["serde"] }
+figment = { version = "0.10", features = ["toml", "json", "env"] }
+nkeys = "0.4"
+pasetors = "0.7"
+rand = "0.9"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.8", default-features = false, features = [
+    "chrono",
+    "json",
+    "macros",
+    "migrate",
+    "postgres",
+    "runtime-tokio",
+    "tls-rustls",
+    "uuid",
+] }
+testcontainers = "0.27"
+testcontainers-modules = { version = "0.15", features = ["nats", "postgres"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time"] }
+utoipa = { version = "5", features = ["chrono", "uuid"] }
+uuid = { version = "1", features = ["v7", "serde"] }
+
+[profile.release]
+lto = "thin"
