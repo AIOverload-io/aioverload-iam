@@ -86,6 +86,8 @@ Plus `GET /openapi.json` (the contract document itself). The committed baseline 
 
 Every decision and issuance — allow, deny, delegated, revoked — is an audit event on the versioned subjects `iam.v0.audit.allow|deny|delegated|revoked`, in the common envelope of [`aioverload-events`]. The server persists every event in Postgres *first* (durable; the guard fails closed when it cannot) and publishes on the bus second (best effort). A subscriber on `iam.v0.audit.>` persists **other services'** audit events into the same queryable store behind `GET /v0/audit`.
 
+**Security notes.** The `events.audit` scope is administrative and tightly held: the bus cannot authenticate publishers of audit events (any connection subscribed and allowed to publish on `iam.v0.audit.>` is a trusted writer), so any holder of the scope can forge events into the shared trail. Granting `events.audit` is an admin-only, sanctioned risk — treat its holders as auditors of the platform, audit every grant of it (the role-grant audit trail does), and keep the set of holders as small as the deployment allows. The Postgres trail is the durable, fail-closed record for this service's own decisions; events arriving over the bus from other services are trusted by convention (v0) — the lockdown follow-up gives the server's own publisher dedicated NATS credentials.
+
 NATS credentials are minted as a fresh nkey + an account JWT whose publish/subscribe subjects derive from the principal's scopes (the `scope_subjects` mapping is data, seeded in the migration) — transport permissions derive from IAM, never a second system.
 
 ## SQL-first Postgres
