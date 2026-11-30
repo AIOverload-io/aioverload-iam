@@ -1,0 +1,140 @@
+# aioverload-iam
+
+Identity and access for the AiOverload platform: who may do what, on which resource, with whom — enforced by Cedar policies generated from route contracts, deny by default, everything audited.
+
+A cargo workspace of three crates:
+
+| Crate | What it is |
+|---|---|
+| [`iam/`](iam) | `aioverload-iam` — the core library every service embeds: principals and delegation, PASETO v4 tokens, argon2id API keys, the Cedar policy store, the authorizer and the HTTP guard, scoped NATS credentials, audit events |
+| [`server/`](server) | `aioverload-iam-server` — the deployable IAM API: token exchange, delegations, NATS credentials, principal/role/API-key administration, the audit query, and the Cedar policy generator fed by route contracts |
+| [`cli/`](cli) | `aioverload-iam-cli` — the admin CLI: sign in, manage principals, roles and API keys, mint delegations and NATS credentials, query the audit trail and running environments |
+
+## The model: who may do what, on which resource, with whom
+
+Every actor is a principal of one of three kinds — **human**, **machine** or **agent**. Authority is two datasets, both hot:
+
+- **roles** — coarse administrative hats (`org-admin`, `operator`, `service`), read fresh from Postgres at every decision;
+- **scopes** — fine-grained capabilities (`events.sandbox`, `events.audit`, ...), the units a delegation mints subsets of and NATS credentials derive subjects from.
+
+**Agents never hold authority of their own.** A delegation mints an agent that acts on behalf of its delegator with a *strictly smaller* subset of the delegator's scopes: the requested set must be non-empty, every requested scope must be held, and equal sets are rejected. The chain travels with the token (`act` claim) and with every decision's context — the *with whom* is always answerable from the audit trail.
+
+Machines authenticate with API keys (`aio_<uuid>_<secret>`); only an argon2id hash is stored, and verification is constant-time. Humans sign in with local passwords (argon2id too); external OIDC plugs in later behind the same `POST /v0/tokens/exchange`, without changing consumers.
+
+Tokens are short-lived PASETO v4 public (Ed25519) via `pasetors`, minutes by default, carrying subject, kind, scopes and the delegation chain.
+
+## The guard contract for route authors
+
+Every HTTP route passes the guard (`iam::guard`). A route declares its **action/resource contract** with its OpenAPI annotation, through the `x-aioverload-contract` extension:
+
+```rust
+#[utoipa::path(
+    get,
+    path = "/v0/principals/{id}",
+    operation_id = "read_principal",
+    tag = "admin",
+    params(("id" = Uuid, Path, description = "The principal id")),
+    responses((status = 200, description = "...", body = PrincipalDetail)),
+    extensions(
+        ("x-aioverload-contract" = json!({
+            "action": "iam.principal.read",
+            "access": "signed_in",
+            "resource": {"kind": "Principal", "selector": {"from": "path_param", "name": "id"}},
+            "who": {"roles": ["org-admin"], "self_resource": true}
+        }))
+    )
+)]
+```
+
+The guard then, per request:
+
+1. resolves `(method, path)` against the declared contracts — **a route without a declared contract is denied** (`403`) before any handler logic runs;
+2. verifies the bearer token, loads fresh principal data (roles, scopes, disabled, the delegation chain for agents — revoked or expired delegations deny), and evaluates the single Cedar decision `authorize(principal, action, resource, context)`;
+3. **audits every decision** — allow, deny, bad token, undeclared route; an allow that cannot be audited is withdrawn (fail closed).
+
+Handlers receive the guard-verified principal through the `Authenticated` extractor and contain **zero** permission logic: no service ever checks permissions its own way. `access: "public"` routes are the single exception (today only the token exchange), and their `publicBecause` is honored by the handler: per-origin rate limiting, argon2id proofs, short-lived tokens, and every attempt audited.
+
+Infrastructure routes (`GET /openapi.json`) are declared in the guard's public list; everything else needs a contract.
+
+## The Cedar generation story
+
+Policies are generated, not hand-written, and they are data:
+
+1. **Route contracts** ride the OpenAPI annotations (`x-aioverload-contract`); the document is assembled with utoipa and served at `/openapi.json`.
+2. The **generator** (`server/src/policy_gen.rs`) turns every contract into one Cedar **action** (typed with its principal kinds, resource type and the request context — actor, origin, method, path) and one **baseline policy** encoding the contract's `who` (`org-admin` in roles, or the resource being the caller itself).
+3. The artifacts are **committed contracts**, diffed by CI: [contracts/cedar/schema.json](contracts/cedar/schema.json) and [contracts/cedar/baseline.cedar](contracts/cedar/baseline.cedar) — regenerate with `UPDATE_CONTRACTS=1 cargo test` after an intentional change.
+4. At boot they are synced into Postgres **as data** (`cedar_schema` and `cedar_policies` tables) and loaded into the hot-reloadable policy store — authorization rules change without a release, and a failed reload keeps the last good snapshot (never a permissive fallback).
+5. The generator is a registry by design: today it consumes this service's own document; the configuration lists OpenAPI sources, so other services' contracts feed the same schema as they appear.
+
+## The API (v0 — unstable)
+
+| Endpoint | Access | Who |
+|---|---|---|
+| `POST /v0/tokens/exchange` | public | the only door in: argon2id proofs, rate-limited, short-lived tokens, audited |
+| `POST /v0/delegations` | signed-in | any principal delegating a strictly smaller subset of its own scopes |
+| `POST /v0/nats-credentials` | signed-in | org admins, or a service for its own principal |
+| `GET /v0/principals` | signed-in | org admins |
+| `POST /v0/principals` | signed-in | org admins |
+| `GET /v0/principals/{id}` | signed-in | org admins, or the principal itself |
+| `POST /v0/principals/{id}/roles` | signed-in | org admins |
+| `POST /v0/api-keys` | signed-in | org admins |
+| `GET /v0/audit` | signed-in | org admins |
+
+Plus `GET /openapi.json` (the contract document itself). The committed baseline is [contracts/openapi.json](contracts/openapi.json).
+
+## The audit trail
+
+Every decision and issuance — allow, deny, delegated, revoked — is an audit event on the versioned subjects `iam.v0.audit.allow|deny|delegated|revoked`, in the common envelope of [`aioverload-events`]. The server persists every event in Postgres *first* (durable; the guard fails closed when it cannot) and publishes on the bus second (best effort). A subscriber on `iam.v0.audit.>` persists **other services'** audit events into the same queryable store behind `GET /v0/audit`.
+
+NATS credentials are minted as a fresh nkey + an account JWT whose publish/subscribe subjects derive from the principal's scopes (the `scope_subjects` mapping is data, seeded in the migration) — transport permissions derive from IAM, never a second system.
+
+## SQL-first Postgres
+
+Queries live in [server/queries/*.sql](server/queries), compile-time checked by sqlx against the schema ([server/migrations](server/migrations)), with the offline cache committed under [server/.sqlx/](server/.sqlx) and verified in CI (`cargo sqlx prepare --check`). No ORM — the Rust way of the sqlc philosophy: the query is the source of truth, types come from the database.
+
+To regenerate the cache after a query change: start a Postgres with the migrations applied, then from `server/`:
+
+```
+DATABASE_URL=postgres://... cargo sqlx prepare
+```
+
+## Running
+
+```
+# the service (layered config: file <- IAM_ env <- --set; see state.rs for every knob)
+cargo run -p aioverload-iam-server -- --config iam.toml
+
+# regenerate the committed contracts (CI mode)
+cargo run -p aioverload-iam-server -- --write-contracts
+
+# the admin CLI
+cargo run -p aioverload-iam-cli -- --username admin --password ... principals-list
+cargo run -p aioverload-iam-cli -- --username admin --password ... delegations-create \
+    --agent-name my-bot --scopes events.sandbox
+```
+
+Day-one bootstrap: when no `org-admin` exists at boot, the service creates the human principal `admin` from `bootstrap.admin_password` (default documented in the config, change it in any real deployment). Token signing keys are config (`token.signing_key` / `token.signing_public_key`, base64); without them an ephemeral key is generated with a loud warning — tokens die with the process.
+
+## Testing
+
+Unit tests everywhere; the policy matrices run against the *committed* generated contracts; the API tests run real Postgres and NATS through testcontainers — sign-in, rate limiting, guard denials (including undeclared routes), admin flows with role revocation biting at the next decision, strictly-smaller delegation subsets, NATS credentials derived from scopes, and the full audit loop over the bus.
+
+```
+SQLX_OFFLINE=true cargo test --locked
+```
+
+## Telemetry and errors
+
+Instrumented with the `tracing` re-exported by `aioverload-shared` (manual spans via `Instrument`; the libraries never install a subscriber — the server and CLI binaries call `aioverload_shared::init` at startup). Errors follow the shared convention: `SharedResult<T>` — plain `Box<dyn Error + Send + Sync>`, no anyhow/thiserror.
+
+## Builds
+
+MSRV: Rust **1.97.1** (per the org's ADR-0010). Edition 2024.
+
+The workspace depends on its sibling crates `aioverload-shared` and `aioverload-events` through path dependencies, so all three repositories must sit side by side locally — CI fetches the siblings and places them next to the checkout. Git dependencies replace the paths once the repositories are pushed.
+
+Releases are automated by release-plz (git-only: git tags + GitHub Releases, no crates.io publishing); the crates are consumed as git dependencies, never from crates.io.
+
+## License
+
+Apache License 2.0 — see [LICENSE](LICENSE).

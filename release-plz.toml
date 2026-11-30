@@ -1,0 +1,5 @@
+[workspace]
+# Git-only releases: version bump + changelog PRs, git tags, GitHub Releases.
+# No crates.io publishing; the crates are consumed as git dependencies.
+git_only = true
+publish = false
