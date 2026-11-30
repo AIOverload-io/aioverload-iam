@@ -5,7 +5,7 @@ members = ["iam", "server", "cli"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.97.1"
 license = "Apache-2.0"
 description = "Identity and access for the AiOverload platform: principals, PASETO v4 tokens, argon2id API keys, Cedar policies generated from route contracts, the HTTP guard, scoped NATS credentials and the audit trail."
 
@@ -16,7 +16,7 @@ aioverload-events = { version = "0.1.0", path = "../aioverload-events" }
 argon2 = "0.5"
 axum = "0.8"
 base64 = "0.22"
-cedar-policy = "4"
+cedar-policy = "4.15"
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4", features = ["derive"] }
 figment = { version = "0.10", features = ["toml", "json", "env"] }
