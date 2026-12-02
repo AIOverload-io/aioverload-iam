@@ -7,7 +7,7 @@ A cargo workspace of three crates:
 | Crate | What it is |
 |---|---|
 | [`iam/`](iam) | `aioverload-iam` — the core library every service embeds: principals and delegation, PASETO v4 tokens, argon2id API keys, the Cedar policy store, the authorizer and the HTTP guard, scoped NATS credentials, audit events |
-| [`server/`](server) | `aioverload-iam-server` — the deployable IAM API: token exchange, delegations, NATS credentials, principal/role/API-key administration, the audit query, and the Cedar policy generator fed by route contracts |
+| [`server/`](server) | `aioverload-iam-server` — the deployable IAM API: token exchange, delegations, NATS credentials, command proofs, principal/role/API-key administration, the audit query, and the Cedar policy generator fed by route contracts |
 | [`cli/`](cli) | `aioverload-iam-cli` — the admin CLI: sign in, manage principals, roles and API keys, mint delegations and NATS credentials, query the audit trail and running environments |
 
 ## The model: who may do what, on which resource, with whom
@@ -22,6 +22,8 @@ Every actor is a principal of one of three kinds — **human**, **machine** or *
 Machines authenticate with API keys (`aio_<uuid>_<secret>`); only an argon2id hash is stored, and verification is constant-time. Humans sign in with local passwords (argon2id too); external OIDC plugs in later behind the same `POST /v0/tokens/exchange`, without changing consumers.
 
 Tokens are short-lived PASETO v4 public (Ed25519) via `pasetors`, minutes by default, carrying subject, kind, scopes and the delegation chain. Consumer services verify them with the public-key-only `TokenVerifier` — the issuer's secret never leaves this service, and issuer and consumer verify identically by construction.
+
+**Command proofs** (ADR-0016) are ordinary platform tokens with two additive claims — `aud`, the exact NATS command subject, and `payload_hash`, the lowercase hex sha256 of the exact payload bytes — minted by `POST /v0/command-proofs` for at most sixty seconds. A caller can only ever prove *itself*: the proof's subject is the guard-verified principal and its `act` chain the guard-verified delegation, so a consumer recovers *which principal published these exact bytes on this exact subject* from the public key alone. Ordinary tokens carry neither claim.
 
 **Ownership is a resource attribute, resolved by the owning service.** Cedar policies express *the environment owner or an admin* without iam ever owning the services' data: a route declares `who.owner`, the generated policy gains the clause `resource.owner.contains(principal.id)`, and at decision time the guard resolves the resource's owners through the owning service's `AttributeResolver` ([iam/src/resource.rs](iam/src/resource.rs)) — never from client input. Fail-closed everywhere: no resolver, an unreachable resolver, an unknown resource, an absent attribute — each can only deny, with the reason on the audit trail. The two-party case is the same vocabulary: a delegation's owners are its delegator and its agent, which is exactly the who-contract of `GET /v0/delegations/{id}` — the introspection consumers call to verify a delegation chain before trusting an agent.
 
@@ -76,6 +78,7 @@ Policies are generated, not hand-written, and they are data:
 | `POST /v0/delegations` | signed-in | any principal delegating a strictly smaller subset of its own scopes |
 | `GET /v0/delegations/{id}` | signed-in | the delegator, the delegated agent, or org admins — the resource's owners |
 | `POST /v0/nats-credentials` | signed-in | org admins, or a service for its own principal |
+| `POST /v0/command-proofs` | signed-in | any principal, for itself only: a ≤60s proof binding an exact command subject and payload hash |
 | `GET /v0/principals` | signed-in | org admins |
 | `POST /v0/principals` | signed-in | org admins |
 | `GET /v0/principals/{id}` | signed-in | org admins, or the principal itself |
@@ -122,7 +125,7 @@ Day-one bootstrap: when no `org-admin` exists at boot, the service creates the h
 
 ## Testing
 
-Unit tests everywhere; the policy matrices run against the *committed* generated contracts; the API tests run real Postgres and NATS through testcontainers — sign-in, rate limiting, guard denials (including undeclared routes), admin flows with role revocation biting at the next decision, strictly-smaller delegation subsets, NATS credentials derived from scopes, and the full audit loop over the bus.
+Unit tests everywhere; the policy matrices run against the *committed* generated contracts; the API tests run real Postgres and NATS through testcontainers — sign-in, rate limiting, guard denials (including undeclared routes), admin flows with role revocation biting at the next decision, strictly-smaller delegation subsets, NATS credentials derived from scopes, command proofs bound to their caller, subject and payload (expiry, clamped ttl, unique jti, no inherited roles, nothing secret on the audit trail), and the full audit loop over the bus.
 
 ```
 SQLX_OFFLINE=true cargo test --locked
