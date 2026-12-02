@@ -11,8 +11,8 @@ description = "Identity and access for the AiOverload platform: principals, PASE
 
 [workspace.dependencies]
 aioverload-iam = { version = "0.1.0", path = "iam" }
-aioverload-shared = { version = "0.1.0", path = "../aioverload-shared" }
-aioverload-events = { version = "0.1.0", path = "../aioverload-events" }
+aioverload-shared = { version = "0.1.0", git = "https://github.com/AIOverload-io/aioverload-shared.git" }
+aioverload-events = { version = "0.1.0", git = "https://github.com/AIOverload-io/aioverload-events.git" }
 argon2 = "0.5"
 axum = "0.8"
 base64 = "0.22"

@@ -1,10 +1,6 @@
-# Prerequisites: the sibling crates AIOverload-io/aioverload-shared AND
-# AIOverload-io/aioverload-events must exist on the GitHub remote (their mains
-# pushed) before this repository's CI can pass — this crate depends on both
-# through path dependencies and every job checks them out next to this one.
-# Push order: shared first, then events, then this repository. If the org
-# repositories are private, those sibling checkouts additionally need a
-# GitHub App token (the same pattern the release-plz credentials use).
+# aioverload-shared and aioverload-events are consumed as git dependencies
+# (public remotes), so CI needs no sibling checkouts — cargo fetches them like
+# any other dependency.
 
 name: ci
 
@@ -21,24 +17,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      # The workspace depends on its sibling crates aioverload-shared and
-      # aioverload-events through path dependencies; CI fetches them next to
-      # this checkout, mirroring the local layout. If the org repos are
-      # private, these checkouts need a GitHub App token at push time (the
-      # same pattern the release-plz credentials use) — to be configured
-      # when the repos are pushed.
-      - uses: actions/checkout@v5
-        with:
-          repository: AIOverload-io/aioverload-shared
-          path: shared-checkout
-      - uses: actions/checkout@v5
-        with:
-          repository: AIOverload-io/aioverload-events
-          path: events-checkout
-      - name: Place the sibling crates next to this checkout
-        run: |
-          mv "$GITHUB_WORKSPACE/shared-checkout" "$GITHUB_WORKSPACE/../aioverload-shared"
-          mv "$GITHUB_WORKSPACE/events-checkout" "$GITHUB_WORKSPACE/../aioverload-events"
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
@@ -48,19 +26,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      # Sibling crate checkouts — see the note in the fmt job.
-      - uses: actions/checkout@v5
-        with:
-          repository: AIOverload-io/aioverload-shared
-          path: shared-checkout
-      - uses: actions/checkout@v5
-        with:
-          repository: AIOverload-io/aioverload-events
-          path: events-checkout
-      - name: Place the sibling crates next to this checkout
-        run: |
-          mv "$GITHUB_WORKSPACE/shared-checkout" "$GITHUB_WORKSPACE/../aioverload-shared"
-          mv "$GITHUB_WORKSPACE/events-checkout" "$GITHUB_WORKSPACE/../aioverload-events"
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -90,19 +55,6 @@ jobs:
       DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/iam
     steps:
       - uses: actions/checkout@v5
-      # Sibling crate checkouts — see the note in the fmt job.
-      - uses: actions/checkout@v5
-        with:
-          repository: AIOverload-io/aioverload-shared
-          path: shared-checkout
-      - uses: actions/checkout@v5
-        with:
-          repository: AIOverload-io/aioverload-events
-          path: events-checkout
-      - name: Place the sibling crates next to this checkout
-        run: |
-          mv "$GITHUB_WORKSPACE/shared-checkout" "$GITHUB_WORKSPACE/../aioverload-shared"
-          mv "$GITHUB_WORKSPACE/events-checkout" "$GITHUB_WORKSPACE/../aioverload-events"
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
@@ -118,19 +70,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      # Sibling crate checkouts — see the note in the fmt job.
-      - uses: actions/checkout@v5
-        with:
-          repository: AIOverload-io/aioverload-shared
-          path: shared-checkout
-      - uses: actions/checkout@v5
-        with:
-          repository: AIOverload-io/aioverload-events
-          path: events-checkout
-      - name: Place the sibling crates next to this checkout
-        run: |
-          mv "$GITHUB_WORKSPACE/shared-checkout" "$GITHUB_WORKSPACE/../aioverload-shared"
-          mv "$GITHUB_WORKSPACE/events-checkout" "$GITHUB_WORKSPACE/../aioverload-events"
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       # integration tests start real Postgres and NATS servers via
@@ -148,19 +87,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      # Sibling crate checkouts — see the note in the fmt job.
-      - uses: actions/checkout@v5
-        with:
-          repository: AIOverload-io/aioverload-shared
-          path: shared-checkout
-      - uses: actions/checkout@v5
-        with:
-          repository: AIOverload-io/aioverload-events
-          path: events-checkout
-      - name: Place the sibling crates next to this checkout
-        run: |
-          mv "$GITHUB_WORKSPACE/shared-checkout" "$GITHUB_WORKSPACE/../aioverload-shared"
-          mv "$GITHUB_WORKSPACE/events-checkout" "$GITHUB_WORKSPACE/../aioverload-events"
       - uses: dtolnay/rust-toolchain@stable
       - uses: taiki-e/install-action@v2
         with:

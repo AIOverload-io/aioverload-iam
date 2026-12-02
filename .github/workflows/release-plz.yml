@@ -1,9 +1,6 @@
-# Prerequisites: the sibling crates AIOverload-io/aioverload-shared AND
-# AIOverload-io/aioverload-events must exist on the GitHub remote (their mains
-# pushed) before this repository's release-plz can pass — this crate depends on
-# both through path dependencies and the job checks them out next to this one.
-# If the org repositories are private, those sibling checkouts additionally
-# need a GitHub App token (the same pattern the release-plz credentials use).
+# aioverload-shared and aioverload-events are consumed as git dependencies
+# (public remotes), so release-plz needs no sibling checkouts — cargo fetches
+# them like any other dependency.
 
 name: release-plz
 
@@ -29,23 +26,6 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      # The workspace depends on its sibling crates aioverload-shared and
-      # aioverload-events through path dependencies; release-plz parses the
-      # manifests, so the siblings must sit next to this checkout. If the org
-      # repos are private, these checkouts need a GitHub App token at push
-      # time (the same pattern the release-plz credentials use).
-      - uses: actions/checkout@v5
-        with:
-          repository: AIOverload-io/aioverload-shared
-          path: shared-checkout
-      - uses: actions/checkout@v5
-        with:
-          repository: AIOverload-io/aioverload-events
-          path: events-checkout
-      - name: Place the sibling crates next to this checkout
-        run: |
-          mv "$GITHUB_WORKSPACE/shared-checkout" "$GITHUB_WORKSPACE/../aioverload-shared"
-          mv "$GITHUB_WORKSPACE/events-checkout" "$GITHUB_WORKSPACE/../aioverload-events"
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       # The org policy forbids the built-in GITHUB_TOKEN from opening PRs, so

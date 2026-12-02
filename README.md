@@ -136,7 +136,7 @@ Instrumented with the `tracing` re-exported by `aioverload-shared` (manual spans
 
 MSRV: Rust **1.97.1** (per the org's ADR-0010). Edition 2024.
 
-The workspace depends on its sibling crates `aioverload-shared` and `aioverload-events` through path dependencies, so all three repositories must sit side by side locally — CI fetches the siblings and places them next to the checkout. Git dependencies replace the paths once the repositories are pushed.
+The workspace consumes its sibling crates `aioverload-shared` and `aioverload-events` as git dependencies (the `AIOverload-io` public remotes), so no side-by-side checkout layout is needed — cargo fetches them like any other dependencies.
 
 Releases are automated by release-plz (git-only: git tags + GitHub Releases, no crates.io publishing); the crates are consumed as git dependencies, never from crates.io.
 
