@@ -19,6 +19,8 @@ Every actor is a principal of one of three kinds — **human**, **machine** or *
 
 **Agents never hold authority of their own.** A delegation mints an agent that acts on behalf of its delegator with a *strictly smaller* subset of the delegator's scopes: the requested set must be non-empty, every requested scope must be held, and equal sets are rejected. The chain travels with the token (`act` claim) and with every decision's context — the *with whom* is always answerable from the audit trail.
 
+**A delegation is cut by its delegator or an org admin, never by the agent.** `POST /v0/delegations/{id}/revoke` writes `revoked_at` (idempotent, first writer wins) and every freshness path honors it from the next call: the guard's per-request chain check denies, agent scope derivation filters it, and the chained exchange refuses to renew. An agent renews its short-lived token by exchanging its API key again, naming the delegation it acts through (`delegation_id`, ADR-0019): the exchange validates the delegation belongs to the authenticated agent and is active, unrevoked and unexpired, then issues the token with the `act` chain and the delegation's fresh scopes — never an implicit pick among several delegations, and unchanged behavior without the field.
+
 Machines authenticate with API keys (`aio_<uuid>_<secret>`); only an argon2id hash is stored, and verification is constant-time. Humans sign in with local passwords (argon2id too); external OIDC plugs in later behind the same `POST /v0/tokens/exchange`, without changing consumers.
 
 Tokens are short-lived PASETO v4 public (Ed25519) via `pasetors`, minutes by default, carrying subject, kind, scopes and the delegation chain. Consumer services verify them with the public-key-only `TokenVerifier` — the issuer's secret never leaves this service, and issuer and consumer verify identically by construction.
@@ -74,9 +76,10 @@ Policies are generated, not hand-written, and they are data:
 
 | Endpoint | Access | Who |
 |---|---|---|
-| `POST /v0/tokens/exchange` | public | the only door in: argon2id proofs, rate-limited, short-lived tokens, audited |
+| `POST /v0/tokens/exchange` | public | the only door in: argon2id proofs, rate-limited, short-lived tokens, audited; an agent may name its `delegation_id` to act through it (chained exchange) |
 | `POST /v0/delegations` | signed-in | any principal delegating a strictly smaller subset of its own scopes |
 | `GET /v0/delegations/{id}` | signed-in | the delegator, the delegated agent, or org admins — the resource's owners |
+| `POST /v0/delegations/{id}/revoke` | signed-in | the delegator or org admins (never the agent) — idempotent, first writer wins |
 | `POST /v0/nats-credentials` | signed-in | org admins, or a service for its own principal |
 | `POST /v0/command-proofs` | signed-in | any principal, for itself only: a ≤60s proof binding an exact command subject and payload hash |
 | `GET /v0/principals` | signed-in | org admins |

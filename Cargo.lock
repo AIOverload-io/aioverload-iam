@@ -14,7 +14,7 @@ dependencies = [
 [[package]]
 name = "aioverload-events"
 version = "0.1.0"
-source = "git+https://github.com/AIOverload-io/aioverload-events.git#c71a935a34db2a26a2caf021087640886a6bd416"
+source = "git+https://github.com/AIOverload-io/aioverload-events.git#f121f35bbadbd4012553355321c6190167cda9ee"
 dependencies = [
  "aioverload-shared",
  "async-nats",
@@ -24,6 +24,7 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "uuid",
 ]
 
@@ -2651,7 +2652,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
 dependencies = [
  "anyhow",
- "itertools 0.15.0",
+ "itertools 0.14.0",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
