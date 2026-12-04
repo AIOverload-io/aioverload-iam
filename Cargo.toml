@@ -21,6 +21,7 @@ chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4", features = ["derive", "env"] }
 figment = { version = "0.10", features = ["toml", "json", "env"] }
 futures = "0.3"
+futures-timer = "3"
 nkeys = "0.4"
 pasetors = "0.7"
 rand = "0.9"
