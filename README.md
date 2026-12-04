@@ -1,3 +1,10 @@
+> **ARCHIVED — development moved to the monorepo.**
+> Canonical development of this crate now lives in
+> [AIOverload-io/aioverload-platform](https://github.com/AIOverload-io/aioverload-platform)
+> at `crates/aioverload-iam (+ -iam-server, -iam-cli)` (imported with full history; see commit `a818163`).
+> This repository is kept read-only for its history, tags and releases —
+> please do not open issues or PRs here.
+
 # aioverload-iam
 
 Identity and access for the AiOverload platform: who may do what, on which resource, with whom — enforced by Cedar policies generated from route contracts, deny by default, everything audited.
